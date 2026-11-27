@@ -19,6 +19,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"reflect"
 	"strings"
 	"testing"
@@ -624,6 +625,31 @@ func TestGetScopesForResource_canonicalRegistry(t *testing.T) {
 		if got := GetScopesForResource(ctx, resource); !reflect.DeepEqual(got, want) {
 			t.Errorf("GetScopesForResource(%q) = %v, want %v", registry, got, want)
 		}
+	}
+}
+
+// TestGetScopesForResource_defaultPort checks that a hint registered for a bare
+// host applies to a request that names the default https port, and the other
+// way round, while a non-default port stays a different registry.
+func TestGetScopesForResource_defaultPort(t *testing.T) {
+	want := []Scope{ScopeRepository("foo", ActionPull)}
+	ctx := WithScopesForResource(context.Background(),
+		properties.Resource{Registry: "example.com", Path: "foo"}, want...)
+	ctxPort := WithScopesForResource(context.Background(),
+		properties.Resource{Registry: "example.com:443", Path: "foo"}, want...)
+
+	req, err := http.NewRequest(http.MethodGet, "https://example.com:443/v2/foo/manifests/latest", nil)
+	if err != nil {
+		t.Fatalf("http.NewRequest() error = %v", err)
+	}
+	if got := GetScopesForResource(ctx, requestResource(req)); !reflect.DeepEqual(got, want) {
+		t.Errorf("GetScopesForResource(request to example.com:443) = %v, want %v", got, want)
+	}
+	if got := GetScopesForResource(ctxPort, properties.Resource{Registry: "example.com", Path: "foo"}); !reflect.DeepEqual(got, want) {
+		t.Errorf("GetScopesForResource(example.com) with hint for example.com:443 = %v, want %v", got, want)
+	}
+	if got := GetScopesForResource(ctx, properties.Resource{Registry: "example.com:5000", Path: "foo"}); got != nil {
+		t.Errorf("GetScopesForResource(example.com:5000) = %v, want nil", got)
 	}
 }
 

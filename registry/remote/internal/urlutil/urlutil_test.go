@@ -506,3 +506,29 @@ func TestSameHostname(t *testing.T) {
 		}
 	})
 }
+
+func TestStripDefaultPort(t *testing.T) {
+	tests := []struct {
+		host   string
+		scheme string
+		want   string
+	}{
+		{host: "example.com:443", scheme: "https", want: "example.com"},
+		{host: "example.com:443", scheme: "HTTPS", want: "example.com"},
+		{host: "reg:80", scheme: "http", want: "reg"},
+		{host: "reg:443", scheme: "http", want: "reg:443"},
+		{host: "reg:80", scheme: "https", want: "reg:80"},
+		{host: "example.com:5000", scheme: "https", want: "example.com:5000"},
+		{host: "example.com", scheme: "https", want: "example.com"},
+		{host: "[::1]:443", scheme: "https", want: "[::1]"},
+		{host: "[::1]:5000", scheme: "https", want: "[::1]:5000"},
+		{host: "[::1]", scheme: "https", want: "[::1]"},
+		{host: "example.com:443", scheme: "", want: "example.com:443"},
+		{host: "", scheme: "https", want: ""},
+	}
+	for _, tt := range tests {
+		if got := StripDefaultPort(tt.host, tt.scheme); got != tt.want {
+			t.Errorf("StripDefaultPort(%q, %q) = %q, want %q", tt.host, tt.scheme, got, tt.want)
+		}
+	}
+}

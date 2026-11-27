@@ -173,6 +173,46 @@ func TestClientBuilder_Build_WithCredential(t *testing.T) {
 	}
 }
 
+// TestClientBuilder_Build_WithCredential_DefaultPort checks that the static
+// credential is returned whether the reference or the request names the default
+// port, and never for another port.
+func TestClientBuilder_Build_WithCredential_DefaultPort(t *testing.T) {
+	cred := credentials.Credential{Username: "test-user", Password: "test-password"}
+	tests := []struct {
+		name      string
+		registry  string
+		plainHTTP bool
+		resource  string
+		want      credentials.Credential
+	}{
+		{name: "bare reference", registry: "example.com", resource: "example.com", want: cred},
+		{name: "reference with default https port", registry: "example.com:443", resource: "example.com", want: cred},
+		{name: "reference with default http port", registry: "reg:80", plainHTTP: true, resource: "reg", want: cred},
+		{name: "https port on plain http stays", registry: "reg:443", plainHTTP: true, resource: "reg:443", want: cred},
+		{name: "other port does not match", registry: "example.com", resource: "example.com:5000", want: credentials.EmptyCredential},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			props := &properties.Registry{
+				Reference:  properties.Reference{Registry: tt.registry, Repository: "test/repo"},
+				Credential: cred,
+			}
+			props.Transport.PlainHTTP = tt.plainHTTP
+			client, err := NewClientBuilder().Build(props)
+			if err != nil {
+				t.Fatalf("Build() error = %v", err)
+			}
+			got, err := client.CredentialFunc(context.Background(), testRegistryResource(tt.resource))
+			if err != nil {
+				t.Fatalf("CredentialFunc() error = %v", err)
+			}
+			if got != tt.want {
+				t.Errorf("CredentialFunc() = %+v, want %+v", got, tt.want)
+			}
+		})
+	}
+}
+
 func TestClientBuilder_Build_WithCredentialStore(t *testing.T) {
 	wantUsername := "store-user"
 	wantPassword := "store-password"

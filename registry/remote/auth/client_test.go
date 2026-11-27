@@ -6277,3 +6277,62 @@ func TestClient_Do_Bearer_Auth_Cached_400Denied_CrossOriginRedirectGuard(t *test
 		t.Errorf("authCalls = %d, want 0 (cross-origin redirect challenge must not be answered)", got)
 	}
 }
+
+// TestClient_Do_DefaultPortCredential checks that a request naming the default
+// https port, as a Location header from the registry can, is answered with the
+// credential stored for the bare host, while a non-default port is not.
+func TestClient_Do_DefaultPortCredential(t *testing.T) {
+	const username, password = "username", "password"
+	var gotRegistry string
+	client := &Client{
+		Client: &http.Client{Transport: upgradeRoundTripper(func(req *http.Request) (*http.Response, error) {
+			resp := &http.Response{
+				StatusCode: http.StatusUnauthorized,
+				Header:     make(http.Header),
+				Body:       io.NopCloser(strings.NewReader("")),
+				Request:    req,
+			}
+			if u, p, ok := req.BasicAuth(); ok && u == username && p == password {
+				resp.StatusCode = http.StatusOK
+				return resp, nil
+			}
+			resp.Header.Set("WWW-Authenticate", `Basic realm="test"`)
+			return resp, nil
+		})},
+		CredentialFunc: func(ctx context.Context, resource properties.Resource) (credentials.Credential, error) {
+			gotRegistry = resource.Registry
+			return credentials.StaticCredentialFunc("example.com", credentials.Credential{
+				Username: username,
+				Password: password,
+			})(ctx, resource)
+		},
+	}
+
+	tests := []struct {
+		url          string
+		wantRegistry string
+		wantOK       bool
+	}{
+		{url: "https://example.com:443/v2/repo/blobs/uploads/abc", wantRegistry: "example.com", wantOK: true},
+		{url: "https://example.com:5000/v2/repo/blobs/uploads/abc", wantRegistry: "example.com:5000"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.url, func(t *testing.T) {
+			gotRegistry = ""
+			req, err := http.NewRequest(http.MethodPatch, tt.url, nil)
+			if err != nil {
+				t.Fatalf("http.NewRequest() error = %v", err)
+			}
+			resp, err := client.Do(req)
+			if err == nil {
+				resp.Body.Close()
+			}
+			if gotRegistry != tt.wantRegistry {
+				t.Errorf("CredentialFunc got registry %q, want %q", gotRegistry, tt.wantRegistry)
+			}
+			if gotOK := err == nil && resp.StatusCode == http.StatusOK; gotOK != tt.wantOK {
+				t.Errorf("request succeeded = %v, want %v (err = %v)", gotOK, tt.wantOK, err)
+			}
+		})
+	}
+}

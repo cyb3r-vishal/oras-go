@@ -96,6 +96,52 @@ func Test_requestResource(t *testing.T) {
 			want: properties.Resource{Registry: "localhost:5000", Path: "myspace/app"},
 		},
 		{
+			name: "default https port is dropped",
+			url:  "https://example.com:443/v2/myspace/app/blobs/uploads/",
+			want: properties.Resource{Registry: "example.com", Path: "myspace/app"},
+		},
+		{
+			name: "default http port is dropped",
+			url:  "http://reg:80/v2/myspace/app/manifests/v1",
+			want: properties.Resource{Registry: "reg", Path: "myspace/app"},
+		},
+		{
+			name: "https port on plain http is kept",
+			url:  "http://reg:443/v2/myspace/app/manifests/v1",
+			want: properties.Resource{Registry: "reg:443", Path: "myspace/app"},
+		},
+		{
+			name: "http port on https is kept",
+			url:  "https://reg:80/v2/myspace/app/manifests/v1",
+			want: properties.Resource{Registry: "reg:80", Path: "myspace/app"},
+		},
+		{
+			name: "non-default https port is kept",
+			url:  "https://example.com:5000/v2/myspace/app/manifests/v1",
+			want: properties.Resource{Registry: "example.com:5000", Path: "myspace/app"},
+		},
+		{
+			name: "docker hub endpoint with default port",
+			url:  "https://registry-1.docker.io:443/v2/library/hello-world/manifests/latest",
+			want: properties.Resource{Registry: "docker.io", Path: "library/hello-world"},
+		},
+		{
+			name: "ipv6 literal with default port",
+			url:  "https://[::1]:443/v2/myspace/app/manifests/v1",
+			want: properties.Resource{Registry: "[::1]", Path: "myspace/app"},
+		},
+		{
+			name: "ipv6 literal with non-default port",
+			url:  "https://[::1]:5000/v2/myspace/app/manifests/v1",
+			want: properties.Resource{Registry: "[::1]:5000", Path: "myspace/app"},
+		},
+		{
+			name: "default port in host header is dropped",
+			url:  "https://example.com/v2/myspace/app/manifests/v1",
+			host: "registry.example.com:443",
+			want: properties.Resource{Registry: "registry.example.com", Path: "myspace/app"},
+		},
+		{
 			name: "host header wins over url host",
 			url:  "https://example.com/v2/myspace/app/manifests/v1",
 			host: "registry.example.com",

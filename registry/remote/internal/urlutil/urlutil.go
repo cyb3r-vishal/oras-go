@@ -51,6 +51,24 @@ func CanonicalHostPort(u *url.URL) string {
 	return net.JoinHostPort(host, port)
 }
 
+// StripDefaultPort removes the port from host when it is the default port of
+// scheme: 443 for https and 80 for http. Any other port is kept, and so is 443
+// on plain http, as it names a different server. The brackets of an IPv6
+// literal are kept.
+func StripDefaultPort(host, scheme string) string {
+	hostname, port, err := net.SplitHostPort(host)
+	if err != nil {
+		return host
+	}
+	if (port == "443" && strings.EqualFold(scheme, "https")) || (port == "80" && strings.EqualFold(scheme, "http")) {
+		if strings.Contains(hostname, ":") {
+			return "[" + hostname + "]"
+		}
+		return hostname
+	}
+	return host
+}
+
 // SameOrigin reports whether URLs a and b share the same origin, that is,
 // the same scheme (case-insensitive) and the same canonical host:port.
 func SameOrigin(a, b *url.URL) bool {
